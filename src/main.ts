@@ -8,6 +8,7 @@ import { loadWorld, saveWorld } from './storage';
 import { sfx, startWind, setWind } from './sound';
 import { gust } from './wind';
 import { setupSaves } from './saves-ui';
+import { GREYBOX } from './greybox';
 
 /** ?demo: a couple of random hills and ~55% of tiles planted */
 function fillDemo(world: World): void {
@@ -39,6 +40,7 @@ async function boot(): Promise<void> {
   const palette = document.querySelector<HTMLElement>('#palette')!;
   const stage = document.querySelector<HTMLElement>('#stage')!;
 
+  document.body.classList.toggle('greybox', GREYBOX);
   await loadItems();
 
   const world = new World();

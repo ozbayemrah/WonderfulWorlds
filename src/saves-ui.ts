@@ -3,6 +3,7 @@
 import { World } from './world';
 import { Renderer } from './render';
 import { sfx } from './sound';
+import { GREYBOX } from './greybox';
 import {
   Current,
   SavedWorld,
@@ -104,7 +105,10 @@ export function setupSaves(opts: {
     c.height = H;
     const g = c.getContext('2d')!;
     const sky = g.createLinearGradient(0, 0, 0, H);
-    if (opts.isNight()) {
+    if (GREYBOX && !opts.isNight()) {
+      sky.addColorStop(0, '#f2f2f2');
+      sky.addColorStop(1, '#dedede');
+    } else if (opts.isNight()) {
       sky.addColorStop(0, '#141a45');
       sky.addColorStop(1, '#4a2f6e');
     } else {

@@ -7,6 +7,7 @@ import { GRID, MAX_LEVEL, Tile, World } from './world';
 import { getItem } from './items';
 import { Ambient } from './ambient';
 import { wind } from './wind';
+import { GREY, GREYBOX } from './greybox';
 
 interface Blade {
   /** base offset from the tile's top centre */
@@ -54,8 +55,8 @@ interface Sparkle {
   size: number;
 }
 
-const SPARKLE_COLORS = ['#ffe066', '#ff9fc4', '#9ff0c4', '#ffffff', '#c7a6ff'];
-const DUST_COLORS = ['#e7c9a1', '#d9b07f', '#a8e08a', '#ffffff'];
+const SPARKLE_COLORS = GREYBOX ? ['#ffffff', '#bdbdbd', '#8a8a8a'] : ['#ffe066', '#ff9fc4', '#9ff0c4', '#ffffff', '#c7a6ff'];
+const DUST_COLORS = GREYBOX ? ['#d0d0d0', '#a0a0a0', '#ffffff'] : ['#e7c9a1', '#d9b07f', '#a8e08a', '#ffffff'];
 
 // side-face colours per earth layer, top layer first: [lit left, shaded right]
 const STRATA: [string, string][] = [
@@ -215,6 +216,12 @@ export class Renderer {
 
     this.drawIslandShadow();
 
+    if (GREYBOX) {
+      this.drawGreybox(now);
+      if (n > 0.005) this.drawNight(now, n);
+      return;
+    }
+
     for (const t of this.world.drawOrder) {
       this.drawCube(t);
       const grassy = t.item !== 'stairs';
@@ -243,6 +250,8 @@ export class Renderer {
     ctx.fillStyle = `rgba(30, 34, 96, ${0.55 * n})`;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.restore();
+
+    if (GREYBOX) return; // no glows or bugs in greybox
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -274,8 +283,9 @@ export class Renderer {
     ctx.translate(cx, cy);
     ctx.scale(1, ry / rx);
     const g = ctx.createRadialGradient(0, 0, rx * 0.2, 0, 0, rx);
-    g.addColorStop(0, 'rgba(80, 60, 120, 0.22)');
-    g.addColorStop(1, 'rgba(80, 60, 120, 0)');
+    const sh = GREYBOX ? '0, 0, 0' : '80, 60, 120';
+    g.addColorStop(0, `rgba(${sh}, 0.18)`);
+    g.addColorStop(1, `rgba(${sh}, 0)`);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -475,7 +485,7 @@ export class Renderer {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
     this.topPath(c);
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = GREYBOX ? '#222222' : '#ffffff';
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 6]);
     ctx.stroke();
@@ -509,7 +519,7 @@ export class Renderer {
 
     // contact shadow
     ctx.globalAlpha = alpha * 0.9;
-    ctx.fillStyle = 'rgba(40, 70, 30, 0.28)';
+    ctx.fillStyle = GREYBOX ? 'rgba(0, 0, 0, 0.18)' : 'rgba(40, 70, 30, 0.28)';
     ctx.beginPath();
     ctx.ellipse(c.x, baseY, w * 0.36, w * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -534,6 +544,52 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
+  /**
+   * Greybox frame: flat grey cubes (one outlined block per level), items as
+   * grey shapes, and every placed item's name on top so a test session can
+   * read the island at a glance.
+   */
+  private drawGreybox(now: number): void {
+    const { ctx } = this;
+    for (const t of this.world.drawOrder) {
+      this.box(t.x - 0.5, t.x + 0.5, t.y - 0.5, t.y + 0.5, 0, t.vh, [GREY.top, GREY.left, GREY.right]);
+      // seams between stacked levels
+      ctx.strokeStyle = GREY.edge;
+      ctx.lineWidth = 1;
+      for (let l = 1; l < t.vh - 0.02; l++) {
+        const a = this.P(t.x - 0.5, t.y + 0.5, l);
+        const b = this.P(t.x + 0.5, t.y + 0.5, l);
+        const e = this.P(t.x + 0.5, t.y - 0.5, l);
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.lineTo(e[0], e[1]);
+        ctx.stroke();
+      }
+      if (t === this.hover || t === this.preview?.tile) this.drawHighlight(t);
+      this.drawTileItem(t, now);
+    }
+    this.drawSparkles(now);
+
+    // names last, so no block in front can hide them
+    ctx.font = '600 13px Fredoka, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const t of this.world.drawOrder) {
+      const id = this.preview?.tile === t ? this.preview.itemId : t.item;
+      const item = id ? getItem(id) : null;
+      if (!item) continue;
+      const c = this.topCenter(t);
+      const y = c.y + HH * 0.2;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.strokeText(item.name, c.x, y);
+      ctx.fillStyle = GREY.label;
+      ctx.fillText(item.name, c.x, y);
+    }
+  }
+
   /** grid point (tile centres at integer x,y; z in levels) -> world units */
   private P(gx: number, gy: number, gz: number): [number, number] {
     return [(gx - gy) * HW, (gx + gy) * HH - gz * CUBE_D];
@@ -555,8 +611,8 @@ export class Renderer {
       [right, [this.P(x1, y0, z1), this.P(x1, y1, z1), this.P(x1, y1, z0), this.P(x1, y0, z0)]],
       [top, [this.P(x0, y0, z1), this.P(x1, y0, z1), this.P(x1, y1, z1), this.P(x0, y1, z1)]],
     ];
-    ctx.strokeStyle = 'rgba(59, 42, 30, 0.55)';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = GREYBOX ? GREY.edge : 'rgba(59, 42, 30, 0.55)';
+    ctx.lineWidth = GREYBOX ? 1.5 : 1.3;
     ctx.lineJoin = 'round';
     for (const [color, pts] of faces) {
       ctx.beginPath();
@@ -576,7 +632,9 @@ export class Renderer {
    */
   private drawStairs(t: Tile, alpha: number): void {
     const { ctx } = this;
-    const WOOD: [string, string, string] = ['#f3d39f', '#d9a86b', '#b5844f'];
+    const WOOD: [string, string, string] = GREYBOX
+      ? ['#eeeeee', '#c4c4c4', '#a6a6a6'] // lighter than the cubes so stairs stand out
+      : ['#f3d39f', '#d9a86b', '#b5844f'];
     const base = t.vh;
     const { dx, dy, target } = this.world.stairTarget(t);
     ctx.globalAlpha = alpha;

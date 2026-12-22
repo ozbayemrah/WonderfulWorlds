@@ -9,6 +9,8 @@ export interface ToolDef {
   url: string;
 }
 
+import { GREYBOX, GREY_SVG } from './greybox';
+
 const INK = '#3b2a1e';
 
 // small isometric grass cube used in both icons; `top` = y of the top face
@@ -42,10 +44,10 @@ const RAW: Omit<ToolDef, 'url'>[] = [
   },
 ];
 
-export const TOOLS: ToolDef[] = RAW.map((r) => ({
-  ...r,
-  url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg),
-}));
+export const TOOLS: ToolDef[] = RAW.map((raw) => {
+  const r = GREYBOX ? { ...raw, svg: GREY_SVG[raw.id] ?? raw.svg } : raw;
+  return { ...r, url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg) };
+});
 
 const byId = new Map(TOOLS.map((t) => [t.id as string, t]));
 export const getTool = (id: string) => byId.get(id);

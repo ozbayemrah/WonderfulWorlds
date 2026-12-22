@@ -1,7 +1,9 @@
 // Screen-space (DOM) effects. Used where a drop can land anywhere on screen,
 // including over the palette/header where the canvas doesn't reach.
 
-const SPARK_COLORS = ['#ffe066', '#ff9fc4', '#9ff0c4', '#c7a6ff', '#7fb6ff'];
+import { GREYBOX } from './greybox';
+
+const SPARK_COLORS = GREYBOX ? ['#ffffff', '#bdbdbd', '#8a8a8a'] : ['#ffe066', '#ff9fc4', '#9ff0c4', '#c7a6ff', '#7fb6ff'];
 
 /**
  * "Poof": the dragged ghost swells and vanishes, a ring of cloud puffs and

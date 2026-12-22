@@ -22,6 +22,8 @@ export interface ItemDef {
   aspect: number;
 }
 
+import { GREYBOX, GREY_SVG } from './greybox';
+
 const INK = '#3b2a1e';
 
 const RAW: Omit<ItemDef, 'url' | 'bitmap' | 'aspect'>[] = [
@@ -155,12 +157,16 @@ const RAW: Omit<ItemDef, 'url' | 'bitmap' | 'aspect'>[] = [
 /** Bitmap width in px. Big enough to stay crisp on a 4K kiosk at full zoom. */
 const RASTER_W = 320;
 
-export const ITEMS: ItemDef[] = RAW.map((r) => ({
+export const ITEMS: ItemDef[] = RAW.map((raw) => {
+  // greybox: plain shape instead of the art, and no wind sway
+  const r = GREYBOX ? { ...raw, svg: GREY_SVG[raw.id] ?? raw.svg, sway: false } : raw;
+  return {
   ...r,
   url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg),
   bitmap: null,
   aspect: 1,
-}));
+  };
+});
 
 const byId = new Map(ITEMS.map((i) => [i.id, i]));
 export const getItem = (id: string) => byId.get(id);

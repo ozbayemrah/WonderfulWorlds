@@ -22,6 +22,7 @@ Vite 6 + TypeScript, plain Canvas 2D, no framework and no game engine. Run `npm 
 - `items.ts`: items are inline SVG strings, **rasterized once at load** into 320px canvases. The renderer only draws bitmaps, so detailed SVGs don't cost anything per frame. To add an item, add an entry to `RAW` (`width` in world units, `anchorY` = the feet position as a fraction of the height).
 - `input.ts`: Pointer Events drag and drop (palette → tile places/replaces, tile → tile moves/swaps, tile → off-island removes).
   - On touch, the aim point is lifted `TOUCH_LIFT` px above the fingertip so the finger doesn't hide the target tile.
+- `greybox.ts`: **greybox is the default look** (decided 2026-12-22: the MVP gets tested with plain shapes; the art gets redone later). Cubes are flat grey blocks, and items are grey primitives with their name drawn on the tile. There is no grass, no bees/bugs/leaves and no sway. Add **`?art`** to the URL to see the original cute art, which is still all in the code (`items.ts` SVGs, `render.ts` cube/grass paths, `ambient.ts`). In greybox, `Renderer.draw` takes the `drawGreybox` path, and `body.greybox` re-skins the UI to grey in `style.css`.
 - `sound.ts`: synthesized WebAudio blips. There are no audio files yet.
 - `storage.ts`: localStorage persistence of the working draft (survives reloads).
 - `worlds.ts`: saved worlds.
