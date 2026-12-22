@@ -2,7 +2,7 @@ import './style.css';
 import { GRID, MAX_LEVEL, MIN_LEVEL, World } from './world';
 import { ITEMS, loadItems } from './items';
 import { TOOLS } from './tools';
-import { Renderer } from './render';
+import { MAX_ROT, Renderer } from './render';
 import { setupInput } from './input';
 import { loadWorld, saveWorld } from './storage';
 import { sfx, startWind, setWind } from './sound';
@@ -74,7 +74,34 @@ async function boot(): Promise<void> {
     setNight(on);
     sfx.chime(on);
   });
+  // view rotation (greybox only: the art renderer assumes the fixed 45° view)
+  const rotBox = document.querySelector<HTMLElement>('.rotate')!;
+  const rotL = document.querySelector<HTMLButtonElement>('#btn-rot-left')!;
+  const rotR = document.querySelector<HTMLButtonElement>('#btn-rot-right')!;
+  const syncRot = () => {
+    rotL.disabled = renderer.targetAngle >= MAX_ROT - 1e-6;
+    rotR.disabled = renderer.targetAngle <= -MAX_ROT + 1e-6;
+  };
+  const turn = (dir: 1 | -1) => {
+    if (renderer.rotate(dir)) sfx.pick();
+    else sfx.deny();
+    syncRot();
+  };
+  if (GREYBOX) {
+    // left = the island turns left (its front corner swings left)
+    rotL.addEventListener('click', () => turn(1));
+    rotR.addEventListener('click', () => turn(-1));
+    window.addEventListener('keydown', (e) => {
+      if (document.querySelector('dialog[open]') || (e.target as HTMLElement).closest('input, textarea')) return;
+      if (e.key === 'ArrowLeft') turn(1);
+      else if (e.key === 'ArrowRight') turn(-1);
+    });
+    syncRot();
+  } else rotBox.hidden = true;
+
   new ResizeObserver(() => renderer.resize()).observe(stage);
+  // ?test: expose internals for the automated browser tests
+  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { __ww: { renderer, world } });
   renderer.resize();
 
   const saves = setupSaves({

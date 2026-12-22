@@ -39,6 +39,11 @@ const PAD = 24;
 
 const POP_MS = 420;
 
+/** view rotation limits. Beyond ±45° the draw order and visible faces would change, so stay well inside. */
+export const MAX_ROT = Math.PI / 6; // 30°
+export const ROT_STEP = Math.PI / 12; // 15°
+const CENTER = (GRID - 1) / 2;
+
 export interface Preview {
   itemId: string;
   tile: Tile;
@@ -91,6 +96,14 @@ export class Renderer {
   private ambient: Ambient;
   private blades = new Map<Tile, Blade[]>();
 
+  /** view rotation around the island centre (radians); `angle` eases toward `targetAngle` */
+  targetAngle = 0;
+  private angle = 0;
+  private cos = 1;
+  private sin = 0;
+  /** tiles sorted back to front for the current angle */
+  private order: Tile[];
+
   /** day/night target; `nightness` eases toward it (0 = day, 1 = night) */
   night = false;
   private nightness = 0;
@@ -102,6 +115,25 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!;
     this.ambient = new Ambient(world, (t) => this.topCenter(t));
     for (const t of world.tiles) this.blades.set(t, makeBlades(t));
+    this.order = [...world.drawOrder];
+  }
+
+  /** turn the view one step; returns false at the limit */
+  rotate(dir: 1 | -1): boolean {
+    const next = Math.max(-MAX_ROT, Math.min(MAX_ROT, this.targetAngle + dir * ROT_STEP));
+    if (Math.abs(next - this.targetAngle) < 1e-6) return false;
+    this.targetAngle = next;
+    return true;
+  }
+
+  private setAngle(a: number): void {
+    this.angle = a;
+    this.cos = Math.cos(a);
+    this.sin = Math.sin(a);
+    // painter's order: depth along the view direction (both weights stay > 0 while |a| < 45°)
+    const wx = this.cos + this.sin;
+    const wy = this.cos - this.sin;
+    this.order.sort((p, q) => wx * p.x + wy * p.y - (wx * q.x + wy * q.y) || p.x - q.x);
   }
 
   /** jump straight to day/night without the fade (initial load) */
@@ -120,10 +152,20 @@ export class Renderer {
 
     // fit for the tallest possible terrain so the island never rescales mid-build
     const maxH = MAX_LEVEL;
-    const minX = -GRID * HW;
-    const maxX = GRID * HW;
-    const minY = -HH - maxH * CUBE_D - HEADROOM;
-    const maxY = (GRID - 1) * TILE_H + HH + 30; // + island shadow
+    // ...and for every view angle, so rotating never rescales either
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const a of [-MAX_ROT, -MAX_ROT / 2, 0, MAX_ROT / 2, MAX_ROT]) {
+      for (const [gx, gy] of [[-0.5, -0.5], [GRID - 0.5, -0.5], [-0.5, GRID - 0.5], [GRID - 0.5, GRID - 0.5]]) {
+        const [x, y] = project(gx, gy, 0, Math.cos(a), Math.sin(a));
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y - maxH * CUBE_D - HEADROOM);
+        maxY = Math.max(maxY, y + 30); // + island shadow
+      }
+    }
     // tighter margin on phones so the island uses the screen
     const pad = Math.min(PAD, Math.min(box.width, box.height) * 0.03);
     const sw = (box.width - pad * 2) / (maxX - minX);
@@ -135,7 +177,8 @@ export class Renderer {
 
   /** centre of a tile's top face, in world units */
   topCenter(t: Tile): { x: number; y: number } {
-    return { x: (t.x - t.y) * HW, y: (t.x + t.y) * HH - t.vh * CUBE_D };
+    const [x, y] = this.P(t.x, t.y, t.vh);
+    return { x, y };
   }
 
   /**
@@ -146,14 +189,16 @@ export class Renderer {
     const r = this.canvas.getBoundingClientRect();
     const px = (clientX - r.left - this.ox) / this.scale;
     const py = (clientY - r.top - this.oy) / this.scale;
-    const order = this.world.drawOrder;
+    const order = this.order;
     for (let i = order.length - 1; i >= 0; i--) {
       const t = order[i];
-      const c = this.topCenter(t);
-      const dx = Math.abs(px - c.x);
-      if (dx > HW) continue;
-      const k = HH * (1 - dx / HW);
-      if (py >= c.y - k && py <= c.y + t.vh * CUBE_D + k) return t;
+      // outline of the column (top + both visible sides) is this hexagon
+      const x0 = t.x - 0.5, x1 = t.x + 0.5, y0 = t.y - 0.5, y1 = t.y + 0.5;
+      const hex = [
+        this.P(x0, y0, t.vh), this.P(x1, y0, t.vh), this.P(x1, y0, 0),
+        this.P(x1, y1, 0), this.P(x0, y1, 0), this.P(x0, y1, t.vh),
+      ];
+      if (inPoly(px, py, hex)) return t;
     }
     return null;
   }
@@ -200,6 +245,10 @@ export class Renderer {
     const f = Math.min(3, this.last ? (now - this.last) / 16.67 : 1);
     this.last = now;
     this.animateHeights(f);
+    if (Math.abs(this.targetAngle - this.angle) > 1e-4) {
+      const d = this.targetAngle - this.angle;
+      this.setAngle(Math.abs(d) < 0.002 ? this.targetAngle : this.angle + d * (1 - Math.pow(1 - 0.14, f)));
+    }
     this.nightness += ((this.night ? 1 : 0) - this.nightness) * (1 - Math.pow(1 - 0.05, f));
     const n = this.nightness;
     const { ctx } = this;
@@ -222,7 +271,7 @@ export class Renderer {
       return;
     }
 
-    for (const t of this.world.drawOrder) {
+    for (const t of this.order) {
       this.drawCube(t);
       const grassy = t.item !== 'stairs';
       if (grassy) this.drawGrass(t, now, false);
@@ -483,7 +532,12 @@ export class Renderer {
     const { ctx } = this;
     const c = this.topCenter(t);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-    this.topPath(c);
+    if (GREYBOX) {
+      const q = [this.P(t.x - 0.5, t.y - 0.5, t.vh), this.P(t.x + 0.5, t.y - 0.5, t.vh), this.P(t.x + 0.5, t.y + 0.5, t.vh), this.P(t.x - 0.5, t.y + 0.5, t.vh)];
+      ctx.beginPath();
+      q.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+    } else this.topPath(c);
     ctx.fill();
     ctx.strokeStyle = GREYBOX ? '#222222' : '#ffffff';
     ctx.lineWidth = 3;
@@ -551,7 +605,7 @@ export class Renderer {
    */
   private drawGreybox(now: number): void {
     const { ctx } = this;
-    for (const t of this.world.drawOrder) {
+    for (const t of this.order) {
       this.box(t.x - 0.5, t.x + 0.5, t.y - 0.5, t.y + 0.5, 0, t.vh, [GREY.top, GREY.left, GREY.right]);
       // seams between stacked levels
       ctx.strokeStyle = GREY.edge;
@@ -576,7 +630,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    for (const t of this.world.drawOrder) {
+    for (const t of this.order) {
       const id = this.preview?.tile === t ? this.preview.itemId : t.item;
       const item = id ? getItem(id) : null;
       if (!item) continue;
@@ -592,7 +646,7 @@ export class Renderer {
 
   /** grid point (tile centres at integer x,y; z in levels) -> world units */
   private P(gx: number, gy: number, gz: number): [number, number] {
-    return [(gx - gy) * HW, (gx + gy) * HH - gz * CUBE_D];
+    return project(gx, gy, gz, this.cos, this.sin);
   }
 
   /** axis-aligned box in grid space; draws its three camera-facing faces */
@@ -666,7 +720,9 @@ export class Renderer {
       steps.push([x0, x1, y0, y1, z1]);
     }
     // painter's order inside the tile: back to front
-    steps.sort((a, b) => a[0] + a[1] + a[2] + a[3] - (b[0] + b[1] + b[2] + b[3]));
+    const wx = this.cos + this.sin;
+    const wy = this.cos - this.sin;
+    steps.sort((a, b) => wx * (a[0] + a[1]) + wy * (a[2] + a[3]) - (wx * (b[0] + b[1]) + wy * (b[2] + b[3])));
     for (const [x0, x1, y0, y1, z1] of steps) this.box(x0, x1, y0, y1, base, z1, WOOD);
     ctx.globalAlpha = 1;
   }
@@ -740,4 +796,24 @@ function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): v
     ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
   }
   ctx.closePath();
+}
+
+/** grid point -> world units: rotate around the island centre in the ground plane, then 2:1 iso */
+function project(gx: number, gy: number, gz: number, cos: number, sin: number): [number, number] {
+  const dx = gx - CENTER;
+  const dy = gy - CENTER;
+  const u = CENTER + dx * cos - dy * sin;
+  const v = CENTER + dx * sin + dy * cos;
+  return [(u - v) * HW, (u + v) * HH - gz * CUBE_D];
+}
+
+/** even-odd point-in-polygon */
+function inPoly(x: number, y: number, pts: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
