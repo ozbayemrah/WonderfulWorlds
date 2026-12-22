@@ -9,7 +9,10 @@ import { Ambient } from './ambient';
 
 export const TILE_W = 100;
 export const TILE_H = 50;
-export const CUBE_D = 30;
+/** height of one level. ~= the projected length of a tile edge, so blocks read as true 1x1x1 cubes */
+export const CUBE_D = 56;
+/** texture resolution: each block face is PIXELS x PIXELS "pixels" */
+const PIXELS = 6;
 const HW = TILE_W / 2;
 const HH = TILE_H / 2;
 /** room above the back row for tall items */
@@ -258,13 +261,15 @@ export class Renderer {
     const { ctx } = this;
     const c = this.topCenter(t);
     const d = t.vh * CUBE_D;
-    const lip = 8;
+    const N = PIXELS;
+    const cell = CUBE_D / N; // one "pixel" row on a side face
 
-    // side faces, one band per earth layer (top layer first)
-    const layers = Math.ceil(t.vh - 0.001);
-    for (let l = 0; l < layers; l++) {
+    // ---- side faces: one 1x1x1 block per level (top block first) ----
+    const blocks = Math.ceil(t.vh - 0.001);
+    for (let l = 0; l < blocks; l++) {
       const y0 = l * CUBE_D;
       const y1 = Math.min(d, (l + 1) * CUBE_D);
+      const rows = Math.round(((y1 - y0) / CUBE_D) * N); // visible pixel rows (partial while animating)
       const [lit, shade] = STRATA[Math.min(l, STRATA.length - 1)];
       ctx.fillStyle = lit;
       poly(ctx, c.x - HW, c.y + y0, c.x, c.y + HH + y0, c.x, c.y + HH + y1, c.x - HW, c.y + y1);
@@ -272,46 +277,48 @@ export class Renderer {
       ctx.fillStyle = shade;
       poly(ctx, c.x, c.y + HH + y0, c.x + HW, c.y + y0, c.x + HW, c.y + y1, c.x, c.y + HH + y1);
       ctx.fill();
-      // a few pebbles so deeper layers read as earth, not flat colour
-      if (l > 0) {
-        ctx.fillStyle = 'rgba(60, 35, 20, 0.22)';
-        for (let i = 0; i < 2; i++) {
-          const f = 0.2 + rand(t.x + l, t.y, i + 40) * 0.6;
-          const yy = y0 + CUBE_D * (0.35 + rand(t.y, t.x + l, i) * 0.4);
-          if (yy > y1 - 3) continue;
-          const left = i === 0;
-          const px = left ? c.x - HW + f * HW : c.x + f * HW;
-          const py = left ? c.y + f * HH + yy : c.y + HH - f * HH + yy;
-          ctx.beginPath();
-          ctx.ellipse(px, py, 3.5, 2.2, 0, 0, Math.PI * 2);
+
+      // blocky earth texture: a scatter of lighter/darker pixels on both faces
+      for (let side = 0; side < 2; side++) {
+        const ox = side === 0 ? c.x - HW : c.x;
+        const oy = side === 0 ? c.y + y0 : c.y + HH + y0;
+        const eux = HW / N;
+        const euy = (side === 0 ? HH : -HH) / N;
+        for (let k = 0; k < 9; k++) {
+          const i = Math.floor(rand(t.x * 7 + l, t.y * 3 + side, k) * N);
+          const j = Math.floor(rand(t.y * 5 + l, t.x * 11 + side, k + 50) * N);
+          if (l === 0 && j < 2) continue; // leave room for the grass lip
+          if (j >= rows) continue;
+          ctx.fillStyle = k % 3 === 0 ? 'rgba(255, 228, 185, 0.2)' : 'rgba(70, 38, 18, 0.2)';
+          const px = ox + eux * i;
+          const py = oy + euy * i + cell * j;
+          poly(ctx, px, py, px + eux, py + euy, px + eux, py + euy + cell, px, py + cell);
           ctx.fill();
         }
       }
     }
 
-    // grass lip running over the top edge of both sides
-    ctx.fillStyle = '#5fb84e';
-    poly(ctx, c.x - HW, c.y, c.x, c.y + HH, c.x, c.y + HH + lip, c.x - HW, c.y + lip);
-    ctx.fill();
-    ctx.fillStyle = '#4c9e3f';
-    poly(ctx, c.x, c.y + HH, c.x + HW, c.y, c.x + HW, c.y + lip, c.x, c.y + HH + lip);
-    ctx.fill();
-
-    // little drips of grass under the lip
-    for (let i = 0; i < 3; i++) {
-      const f = 0.15 + rand(t.x, t.y, i) * 0.7;
-      const left = i % 2 === 0;
-      const ex = left ? c.x - HW + f * HW : c.x + f * HW;
-      const ey = left ? c.y + f * HH + lip : c.y + HH - f * HH + lip;
-      ctx.fillStyle = left ? '#5fb84e' : '#4c9e3f';
-      ctx.beginPath();
-      ctx.ellipse(ex, ey, 4, 3 + rand(t.y, t.x, i) * 3, 0, 0, Math.PI * 2);
-      ctx.fill();
+    // ---- grass lip: one pixel row with jagged pixel drips, top block only ----
+    for (let side = 0; side < 2; side++) {
+      const ox = side === 0 ? c.x - HW : c.x;
+      const oy = side === 0 ? c.y : c.y + HH;
+      const eux = HW / N;
+      const euy = (side === 0 ? HH : -HH) / N;
+      ctx.fillStyle = side === 0 ? '#5fb84e' : '#4c9e3f';
+      for (let i = 0; i < N; i++) {
+        const drip = rand(t.x * 13 + side, t.y * 17, i) < 0.45 ? 1 : 0;
+        const h = Math.min(d, cell * (1 + drip));
+        const px = ox + eux * i;
+        const py = oy + euy * i;
+        poly(ctx, px, py, px + eux, py + euy, px + eux, py + euy + h, px, py + h);
+        ctx.fill();
+      }
     }
 
-    // level seams
-    ctx.strokeStyle = 'rgba(70, 40, 20, 0.25)';
-    ctx.lineWidth = 1.5;
+    // ---- block seams + chunky edges ----
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(60, 34, 18, 0.4)';
+    ctx.lineWidth = 2;
     for (let l = 1; l < t.vh - 0.05; l++) {
       const yy = l * CUBE_D;
       ctx.beginPath();
@@ -320,33 +327,57 @@ export class Renderer {
       ctx.lineTo(c.x + HW, c.y + yy);
       ctx.stroke();
     }
+    // front vertical edge catches a little light
+    ctx.strokeStyle = 'rgba(255, 240, 215, 0.28)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y + HH + cell);
+    ctx.lineTo(c.x, c.y + HH + d - 2);
+    ctx.stroke();
 
-    // top face, soft checker like a mown lawn
-    ctx.fillStyle = (t.x + t.y) % 2 === 0 ? '#8fd46b' : '#84cc62';
+    // ---- top face: grass with pixel texture ----
+    ctx.fillStyle = (t.x + t.y) % 2 === 0 ? '#8fd46b' : '#86ce64';
     poly(ctx, c.x, c.y - HH, c.x + HW, c.y, c.x, c.y + HH, c.x - HW, c.y);
     ctx.fill();
-
-    // grass tufts
-    ctx.strokeStyle = '#6cb851';
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 3; i++) {
-      const u = rand(t.x, t.y, i + 10) - 0.5;
-      const v = rand(t.x, t.y, i + 20) - 0.5;
-      const gx = c.x + (u - v) * HW * 0.9;
-      const gy = c.y + (u + v) * HH * 0.9;
-      ctx.beginPath();
-      ctx.moveTo(gx - 3, gy - 4);
-      ctx.lineTo(gx, gy);
-      ctx.lineTo(gx + 3, gy - 5);
-      ctx.stroke();
+    {
+      // top-face axes from the left corner: u -> back corner, v -> front corner
+      const ox = c.x - HW;
+      const oy = c.y;
+      const ux = HW / N;
+      const uy = -HH / N;
+      const vx = HW / N;
+      const vy = HH / N;
+      for (let k = 0; k < 10; k++) {
+        const i = Math.floor(rand(t.x * 3, t.y * 7, k + 90) * N);
+        const j = Math.floor(rand(t.y * 3, t.x * 7, k + 130) * N);
+        ctx.fillStyle = k % 2 === 0 ? '#a2e07f' : '#74bd56';
+        const px = ox + ux * i + vx * j;
+        const py = oy + uy * i + vy * j;
+        poly(ctx, px, py, px + ux, py + uy, px + ux + vx, py + uy + vy, px + vx, py + vy);
+        ctx.fill();
+      }
     }
+    // bevel: light along the two back edges of the top
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(c.x - HW + 3, c.y);
+    ctx.lineTo(c.x, c.y - HH + 1.5);
+    ctx.lineTo(c.x + HW - 3, c.y);
+    ctx.stroke();
 
-    // soft outline
-    ctx.strokeStyle = 'rgba(60, 40, 25, 0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.lineJoin = 'round';
+    // outline of the whole column
+    ctx.strokeStyle = 'rgba(55, 35, 20, 0.5)';
+    ctx.lineWidth = 2;
     poly(ctx, c.x, c.y - HH, c.x + HW, c.y, c.x + HW, c.y + d, c.x, c.y + HH + d, c.x - HW, c.y + d, c.x - HW, c.y);
+    ctx.stroke();
+    // top/side crease
+    ctx.strokeStyle = 'rgba(55, 35, 20, 0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(c.x - HW, c.y);
+    ctx.lineTo(c.x, c.y + HH);
+    ctx.lineTo(c.x + HW, c.y);
     ctx.stroke();
   }
 
