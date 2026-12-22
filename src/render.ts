@@ -6,6 +6,21 @@
 import { GRID, MAX_LEVEL, Tile, World } from './world';
 import { getItem } from './items';
 import { Ambient } from './ambient';
+import { wind } from './wind';
+
+interface Blade {
+  /** base offset from the tile's top centre */
+  dx: number;
+  dy: number;
+  h: number;
+  w: number;
+  color: number;
+  seed: number;
+}
+
+// lush layered greens, dark to sunlit (drawn in this order)
+const GRASS = ['#357f35', '#4f9e40', '#7dc152', '#c2e47e'];
+const BLADES_PER_TILE = 38;
 
 export const TILE_W = 100;
 export const TILE_H = 50;
@@ -71,6 +86,7 @@ export class Renderer {
   private sparkles: Sparkle[] = [];
   private last = 0;
   private ambient: Ambient;
+  private blades = new Map<Tile, Blade[]>();
 
   /** day/night target; `nightness` eases toward it (0 = day, 1 = night) */
   night = false;
@@ -82,6 +98,7 @@ export class Renderer {
   ) {
     this.ctx = canvas.getContext('2d')!;
     this.ambient = new Ambient(world, (t) => this.topCenter(t));
+    for (const t of world.tiles) this.blades.set(t, makeBlades(t));
   }
 
   /** jump straight to day/night without the fade (initial load) */
@@ -196,12 +213,17 @@ export class Renderer {
 
     for (const t of this.world.drawOrder) {
       this.drawCube(t);
+      const grassy = t.item !== 'stairs';
+      if (grassy) this.drawGrass(t, now, false);
       if (t === this.hover || t === this.preview?.tile) this.drawHighlight(t);
       this.drawTileItem(t, now);
+      // front blades in front of the item, so things stand *in* the grass
+      if (grassy) this.drawGrass(t, now, true);
     }
 
     this.ambient.update(now, f, n);
     this.ambient.drawBees(ctx, now);
+    this.ambient.drawAir(ctx, now);
     this.drawSparkles(now);
 
     if (n > 0.005) this.drawNight(now, n);
@@ -381,6 +403,37 @@ export class Renderer {
     ctx.stroke();
   }
 
+  /**
+   * Tapered grass blades bending with the wind. Batched into one fill per
+   * colour per pass, so ~30 blades x 49 tiles stays cheap.
+   */
+  private drawGrass(t: Tile, now: number, front: boolean): void {
+    const { ctx } = this;
+    const c = this.topCenter(t);
+    const lean = wind(c.x, c.y, now);
+    const blades = this.blades.get(t)!;
+    for (let ci = 0; ci < GRASS.length; ci++) {
+      ctx.beginPath();
+      for (const b of blades) {
+        if (b.color !== ci || b.dy > HH * 0.18 !== front) continue;
+        const bx = c.x + b.dx;
+        const by = c.y + b.dy;
+        const flutter = Math.sin(now * 0.006 + b.seed) * 0.12;
+        const off = (lean + flutter) * b.h * 0.9;
+        const tipX = bx + off;
+        const tipY = by - b.h + Math.abs(off) * 0.35;
+        const cx = bx + off * 0.25;
+        const cy = by - b.h * 0.55;
+        ctx.moveTo(bx - b.w, by);
+        ctx.quadraticCurveTo(cx - b.w * 0.4, cy, tipX, tipY);
+        ctx.quadraticCurveTo(cx + b.w * 0.4, cy, bx + b.w, by);
+        ctx.closePath();
+      }
+      ctx.fillStyle = GRASS[ci];
+      ctx.fill();
+    }
+  }
+
   private drawHighlight(t: Tile): void {
     const { ctx } = this;
     const c = this.topCenter(t);
@@ -429,7 +482,11 @@ export class Renderer {
     // pop-in + idle sway, both around the item's feet
     const age = now - t.placedAt;
     const pop = ghost ? 1 : age < POP_MS ? easeOutBack(Math.max(0, age / POP_MS)) : 1;
-    const sway = item.sway && !ghost ? Math.sin(now / 900 + t.x * 1.7 + t.y * 2.3) * 0.03 : 0;
+    // plants lean with the same wind as the grass, plus a little life of their own
+    const sway =
+      item.sway && !ghost
+        ? (wind(c.x, c.y, now) - 0.4) * 0.09 + Math.sin(now / 700 + t.x * 1.7 + t.y * 2.3) * 0.012
+        : 0;
     const bob = ghost ? Math.sin(now / 160) * 3 - 6 : 0;
 
     ctx.save();
@@ -536,6 +593,27 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+/** deterministic tuft layout for one tile, scattered over the top diamond */
+function makeBlades(t: Tile): Blade[] {
+  const out: Blade[] = [];
+  for (let i = 0; i < BLADES_PER_TILE; i++) {
+    const u = 0.06 + rand(t.x, t.y, i + 200) * 0.88;
+    const v = 0.06 + rand(t.y, t.x, i + 300) * 0.88;
+    const r = rand(t.x + i, t.y, 400);
+    out.push({
+      dx: (u - v) * HW,
+      dy: (u + v - 1) * HH,
+      h: 10 + r * 12,
+      w: 1.6 + rand(t.x, t.y + i, 500) * 1.5,
+      // mostly mid greens, a few dark roots and sunlit tips
+      color: r < 0.2 ? 0 : r < 0.6 ? 1 : r < 0.88 ? 2 : 3,
+      seed: rand(i, t.x, t.y) * 100,
+    });
+  }
+  // back-to-front within the tile so nearer blades overlap farther ones
+  return out.sort((a, b) => a.dy - b.dy);
 }
 
 function poly(ctx: CanvasRenderingContext2D, ...pts: number[]): void {

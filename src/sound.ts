@@ -32,6 +32,44 @@ function tone(from: number, to: number, dur: number, type: OscillatorType, vol: 
   osc.stop(t0 + dur + 0.02);
 }
 
+// ---- ambient wind: looped noise through a bandpass, swelling with gusts ----
+let windNodes: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+
+/** start the wind bed (call from a user gesture) */
+export function startWind(): void {
+  const a = audio();
+  if (!a || windNodes) return;
+  const len = a.sampleRate * 3;
+  const buf = a.createBuffer(1, len, a.sampleRate);
+  const data = buf.getChannelData(0);
+  // brown-ish noise: softer and lower than white noise
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+    data[i] = last * 3.5;
+  }
+  const src = a.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const filter = a.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = 500;
+  filter.Q.value = 0.6;
+  const gain = a.createGain();
+  gain.gain.value = 0;
+  src.connect(filter).connect(gain).connect(a.destination);
+  src.start();
+  windNodes = { gain, filter };
+}
+
+/** strength 0..1 (from wind.gust) */
+export function setWind(strength: number): void {
+  if (!windNodes || !ctx) return;
+  const t = ctx.currentTime;
+  windNodes.gain.gain.setTargetAtTime(0.05 + 0.22 * strength, t, 0.6);
+  windNodes.filter.frequency.setTargetAtTime(320 + 520 * strength, t, 0.6);
+}
+
 export const sfx = {
   pick() {
     tone(480, 760, 0.09, 'triangle', 0.12);

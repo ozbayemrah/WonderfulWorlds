@@ -5,7 +5,8 @@ import { TOOLS } from './tools';
 import { Renderer } from './render';
 import { setupInput } from './input';
 import { loadWorld, saveWorld } from './storage';
-import { sfx } from './sound';
+import { sfx, startWind, setWind } from './sound';
+import { gust } from './wind';
 
 /** ?demo: a couple of random hills and ~55% of tiles planted */
 function fillDemo(world: World): void {
@@ -84,8 +85,16 @@ async function boot(): Promise<void> {
     sfx.remove();
   });
 
+  // the wind bed can only start after a user gesture (browser autoplay rules)
+  window.addEventListener('pointerdown', startWind, { once: true });
+  let lastWind = 0;
+
   const frame = (now: number) => {
     renderer.draw(now);
+    if (now - lastWind > 250) {
+      lastWind = now;
+      setWind(gust(now));
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
