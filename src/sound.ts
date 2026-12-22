@@ -1,0 +1,46 @@
+// Tiny synthesized UI sounds (no audio files yet). The AudioContext is only
+// created on the first user gesture, as browsers require.
+
+let ctx: AudioContext | null = null;
+
+function audio(): AudioContext | null {
+  if (!ctx) {
+    try {
+      ctx = new AudioContext();
+    } catch {
+      return null;
+    }
+  }
+  if (ctx.state === 'suspended') void ctx.resume();
+  return ctx;
+}
+
+function tone(from: number, to: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
+  const a = audio();
+  if (!a) return;
+  const t0 = a.currentTime + delay;
+  const osc = a.createOscillator();
+  const gain = a.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(from, t0);
+  osc.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain).connect(a.destination);
+  osc.start(t0);
+  osc.stop(t0 + dur + 0.02);
+}
+
+export const sfx = {
+  pick() {
+    tone(480, 760, 0.09, 'triangle', 0.12);
+  },
+  place() {
+    tone(260, 540, 0.13, 'sine', 0.28);
+    tone(980, 1400, 0.09, 'triangle', 0.07, 0.06);
+  },
+  remove() {
+    tone(520, 170, 0.2, 'sine', 0.2);
+  },
+};
