@@ -43,4 +43,16 @@ export const sfx = {
   remove() {
     tone(520, 170, 0.2, 'sine', 0.2);
   },
+  /** pitch climbs with the new level, so a hill "sings" upward */
+  raise(level: number) {
+    const base = 220 * Math.pow(1.335, level - 1);
+    tone(base, base * 1.6, 0.14, 'sine', 0.24);
+  },
+  lower(level: number) {
+    const base = 300 * Math.pow(1.335, level - 1);
+    tone(base, base * 0.55, 0.16, 'triangle', 0.2);
+  },
+  deny() {
+    tone(150, 120, 0.08, 'square', 0.05);
+  },
 };

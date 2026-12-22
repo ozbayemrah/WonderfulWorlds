@@ -1,10 +1,30 @@
 import './style.css';
-import { World } from './world';
+import { GRID, MAX_LEVEL, MIN_LEVEL, World } from './world';
 import { ITEMS, loadItems } from './items';
+import { TOOLS } from './tools';
 import { Renderer } from './render';
 import { setupInput } from './input';
 import { loadWorld, saveWorld } from './storage';
 import { sfx } from './sound';
+
+/** ?demo: a couple of random hills and ~55% of tiles planted */
+function fillDemo(world: World): void {
+  const hills = [0, 1].map(() => ({ x: Math.random() * GRID, y: Math.random() * GRID }));
+  for (const t of world.tiles) {
+    const d = Math.min(...hills.map((p) => Math.hypot(t.x - p.x, t.y - p.y)));
+    t.h = Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, Math.round(3.2 - d * 0.75)));
+    if (Math.random() < 0.55) t.item = ITEMS[Math.floor(Math.random() * ITEMS.length)].id;
+  }
+}
+
+function button(kind: 'item' | 'tool', id: string, url: string, name: string): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `palette-item ${kind}`;
+  btn.dataset[kind] = id;
+  btn.innerHTML = `<img src="${url}" alt="" draggable="false"><span>${name}</span>`;
+  return btn;
+}
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
@@ -14,23 +34,15 @@ async function boot(): Promise<void> {
   await loadItems();
 
   const world = new World();
-  if (new URLSearchParams(location.search).has('demo')) {
-    // ?demo: fill ~60% of tiles with random items (for screenshots / showing it off)
-    for (const t of world.tiles) {
-      if (Math.random() < 0.6) t.item = ITEMS[Math.floor(Math.random() * ITEMS.length)].id;
-    }
-  } else {
-    loadWorld(world);
-  }
+  if (new URLSearchParams(location.search).has('demo')) fillDemo(world);
+  else loadWorld(world);
+  world.settle();
 
-  for (const item of ITEMS) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'palette-item';
-    btn.dataset.item = item.id;
-    btn.innerHTML = `<img src="${item.url}" alt="" draggable="false"><span>${item.name}</span>`;
-    palette.appendChild(btn);
-  }
+  for (const tool of TOOLS) palette.appendChild(button('tool', tool.id, tool.url, tool.name));
+  const sep = document.createElement('div');
+  sep.className = 'palette-sep';
+  palette.appendChild(sep);
+  for (const item of ITEMS) palette.appendChild(button('item', item.id, item.url, item.name));
 
   const renderer = new Renderer(canvas, world);
   new ResizeObserver(() => renderer.resize()).observe(stage);
@@ -40,7 +52,10 @@ async function boot(): Promise<void> {
 
   document.querySelector('#btn-clear')!.addEventListener('click', () => {
     const now = performance.now();
-    for (const t of world.tiles) if (t.item) renderer.sparkle(t, now, 4);
+    for (const t of world.tiles) {
+      if (t.item) renderer.sparkle(t, now, 4);
+      else if (t.h > MIN_LEVEL) renderer.dust(t, now);
+    }
     world.clear();
     saveWorld(world);
     sfx.remove();

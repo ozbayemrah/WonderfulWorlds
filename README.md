@@ -17,6 +17,7 @@ Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`.
 
 ## How to use it
 
+- Drag **Raise** or **Lower** across the island to shape hills. Every tile you pass changes by one level (3 levels).
 - Drag an item from the palette onto a tile. Each tile holds one item, and dropping on a full tile replaces it.
 - Drag a placed item to another tile to move it. Dropping on a full tile swaps the two.
 - Drag a placed item off the island to remove it.

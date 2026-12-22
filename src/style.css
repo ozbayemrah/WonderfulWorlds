@@ -137,6 +137,18 @@ body {
   pointer-events: none;
 }
 
+.palette-item.tool {
+  background: #fff7fb;
+  border-color: #ffd6e7;
+}
+
+.palette-sep {
+  flex: 0 0 2px;
+  margin: 8px 4px;
+  border-radius: 2px;
+  background: #ecdff3;
+}
+
 .palette-item:hover {
   transform: translateY(-3px);
 }

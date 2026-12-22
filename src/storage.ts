@@ -1,7 +1,7 @@
 // Keeps the current world in localStorage so a reload doesn't wipe it while
 // testing. Real save/name/QR sharing comes later and will need a backend.
 
-import { World } from './world';
+import { MAX_LEVEL, MIN_LEVEL, World } from './world';
 import { getItem } from './items';
 
 const KEY = 'wonderfulworlds:world:v1';
@@ -25,7 +25,7 @@ export function loadWorld(world: World): void {
     for (const [x, y, h, item] of data.tiles) {
       const t = world.get(x, y);
       if (!t) continue;
-      t.h = h;
+      t.h = Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, Math.round(h) || MIN_LEVEL));
       t.item = item && getItem(item) ? item : null;
     }
   } catch {

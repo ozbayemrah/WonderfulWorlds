@@ -3,7 +3,7 @@
 // level is CUBE_D tall. Everything is drawn in world units under one canvas
 // transform, so fitting to any kiosk screen is a single scale.
 
-import { GRID, Tile, World } from './world';
+import { GRID, MAX_LEVEL, Tile, World } from './world';
 import { getItem } from './items';
 
 export const TILE_W = 100;
@@ -34,6 +34,14 @@ interface Sparkle {
 }
 
 const SPARKLE_COLORS = ['#ffe066', '#ff9fc4', '#9ff0c4', '#ffffff', '#c7a6ff'];
+const DUST_COLORS = ['#e7c9a1', '#d9b07f', '#a8e08a', '#ffffff'];
+
+// side-face colours per earth layer, top layer first: [lit left, shaded right]
+const STRATA: [string, string][] = [
+  ['#c98e5b', '#a8703f'],
+  ['#b9814f', '#966135'],
+  ['#a7744a', '#85552f'],
+];
 
 /** cheap deterministic hash so each tile keeps the same grass details */
 function rand(x: number, y: number, n: number): number {
@@ -57,6 +65,7 @@ export class Renderer {
   hover: Tile | null = null;
   preview: Preview | null = null;
   private sparkles: Sparkle[] = [];
+  private last = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -73,7 +82,8 @@ export class Renderer {
     this.canvas.style.width = `${box.width}px`;
     this.canvas.style.height = `${box.height}px`;
 
-    const maxH = this.world.maxHeight();
+    // fit for the tallest possible terrain so the island never rescales mid-build
+    const maxH = MAX_LEVEL;
     const minX = -GRID * HW;
     const maxX = GRID * HW;
     const minY = -HH - maxH * CUBE_D - HEADROOM;
@@ -87,14 +97,7 @@ export class Renderer {
 
   /** centre of a tile's top face, in world units */
   topCenter(t: Tile): { x: number; y: number } {
-    return { x: (t.x - t.y) * HW, y: (t.x + t.y) * HH - t.h * CUBE_D };
-  }
-
-  /** top face centre in client (CSS px) coordinates */
-  toClient(t: Tile): { x: number; y: number } {
-    const c = this.topCenter(t);
-    const r = this.canvas.getBoundingClientRect();
-    return { x: r.left + this.ox + c.x * this.scale, y: r.top + this.oy + c.y * this.scale };
+    return { x: (t.x - t.y) * HW, y: (t.x + t.y) * HH - t.vh * CUBE_D };
   }
 
   /**
@@ -112,12 +115,17 @@ export class Renderer {
       const dx = Math.abs(px - c.x);
       if (dx > HW) continue;
       const k = HH * (1 - dx / HW);
-      if (py >= c.y - k && py <= c.y + t.h * CUBE_D + k) return t;
+      if (py >= c.y - k && py <= c.y + t.vh * CUBE_D + k) return t;
     }
     return null;
   }
 
-  sparkle(t: Tile, now: number, count = 9): void {
+  /** earthy puff for terrain changes */
+  dust(t: Tile, now: number): void {
+    this.sparkle(t, now, 7, DUST_COLORS);
+  }
+
+  sparkle(t: Tile, now: number, count = 9, colors = SPARKLE_COLORS): void {
     const c = this.topCenter(t);
     for (let i = 0; i < count; i++) {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
@@ -129,13 +137,31 @@ export class Renderer {
         vy: Math.sin(a) * sp,
         born: now,
         life: 500 + Math.random() * 300,
-        color: SPARKLE_COLORS[i % SPARKLE_COLORS.length],
+        color: colors[i % colors.length],
         size: 3 + Math.random() * 4,
       });
     }
   }
 
+  /** springy height animation, frame-rate independent (f = frames at 60 fps) */
+  private animateHeights(now: number): void {
+    const f = Math.min(3, this.last ? (now - this.last) / 16.67 : 1);
+    this.last = now;
+    for (const t of this.world.tiles) {
+      const d = t.h - t.vh;
+      if (Math.abs(d) < 0.001 && Math.abs(t.vel) < 0.001) {
+        t.vh = t.h;
+        t.vel = 0;
+        continue;
+      }
+      t.vel += d * 0.16 * f;
+      t.vel *= Math.pow(0.7, f);
+      t.vh += t.vel * f;
+    }
+  }
+
   draw(now: number): void {
+    this.animateHeights(now);
     const { ctx } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -181,17 +207,37 @@ export class Renderer {
   private drawCube(t: Tile): void {
     const { ctx } = this;
     const c = this.topCenter(t);
-    const d = t.h * CUBE_D;
+    const d = t.vh * CUBE_D;
     const lip = 8;
 
-    // left face (lit)
-    ctx.fillStyle = '#c98e5b';
-    poly(ctx, c.x - HW, c.y, c.x, c.y + HH, c.x, c.y + HH + d, c.x - HW, c.y + d);
-    ctx.fill();
-    // right face (shade)
-    ctx.fillStyle = '#a8703f';
-    poly(ctx, c.x, c.y + HH, c.x + HW, c.y, c.x + HW, c.y + d, c.x, c.y + HH + d);
-    ctx.fill();
+    // side faces, one band per earth layer (top layer first)
+    const layers = Math.ceil(t.vh - 0.001);
+    for (let l = 0; l < layers; l++) {
+      const y0 = l * CUBE_D;
+      const y1 = Math.min(d, (l + 1) * CUBE_D);
+      const [lit, shade] = STRATA[Math.min(l, STRATA.length - 1)];
+      ctx.fillStyle = lit;
+      poly(ctx, c.x - HW, c.y + y0, c.x, c.y + HH + y0, c.x, c.y + HH + y1, c.x - HW, c.y + y1);
+      ctx.fill();
+      ctx.fillStyle = shade;
+      poly(ctx, c.x, c.y + HH + y0, c.x + HW, c.y + y0, c.x + HW, c.y + y1, c.x, c.y + HH + y1);
+      ctx.fill();
+      // a few pebbles so deeper layers read as earth, not flat colour
+      if (l > 0) {
+        ctx.fillStyle = 'rgba(60, 35, 20, 0.22)';
+        for (let i = 0; i < 2; i++) {
+          const f = 0.2 + rand(t.x + l, t.y, i + 40) * 0.6;
+          const yy = y0 + CUBE_D * (0.35 + rand(t.y, t.x + l, i) * 0.4);
+          if (yy > y1 - 3) continue;
+          const left = i === 0;
+          const px = left ? c.x - HW + f * HW : c.x + f * HW;
+          const py = left ? c.y + f * HH + yy : c.y + HH - f * HH + yy;
+          ctx.beginPath();
+          ctx.ellipse(px, py, 3.5, 2.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
 
     // grass lip running over the top edge of both sides
     ctx.fillStyle = '#5fb84e';
@@ -213,10 +259,10 @@ export class Renderer {
       ctx.fill();
     }
 
-    // level seams (for stacked terrain later)
+    // level seams
     ctx.strokeStyle = 'rgba(70, 40, 20, 0.25)';
     ctx.lineWidth = 1.5;
-    for (let l = 1; l < t.h; l++) {
+    for (let l = 1; l < t.vh - 0.05; l++) {
       const yy = l * CUBE_D;
       ctx.beginPath();
       ctx.moveTo(c.x - HW, c.y + yy);
