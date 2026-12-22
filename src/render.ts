@@ -20,7 +20,7 @@ interface Blade {
 
 // lush layered greens, dark to sunlit (drawn in this order)
 const GRASS = ['#357f35', '#4f9e40', '#7dc152', '#c2e47e'];
-const BLADES_PER_TILE = 38;
+const BLADES_PER_TILE = 46;
 
 export const TILE_W = 100;
 export const TILE_H = 50;
@@ -28,6 +28,8 @@ export const TILE_H = 50;
 export const CUBE_D = 56;
 /** texture resolution: each block face is PIXELS x PIXELS "pixels" */
 const PIXELS = 6;
+/** corner radius of the rounded block tops (world units) */
+const ROUND = 13;
 const HW = TILE_W / 2;
 const HH = TILE_H / 2;
 /** room above the back row for tall items */
@@ -286,6 +288,11 @@ export class Renderer {
     const N = PIXELS;
     const cell = CUBE_D / N; // one "pixel" row on a side face
 
+    // everything for this column is clipped to a soft, rounded silhouette
+    ctx.save();
+    this.silhouettePath(c, d);
+    ctx.clip();
+
     // ---- side faces: one 1x1x1 block per level (top block first) ----
     const blocks = Math.ceil(t.vh - 0.001);
     for (let l = 0; l < blocks; l++) {
@@ -357,10 +364,17 @@ export class Renderer {
     ctx.lineTo(c.x, c.y + HH + d - 2);
     ctx.stroke();
 
-    // ---- top face: grass with pixel texture ----
-    ctx.fillStyle = (t.x + t.y) % 2 === 0 ? '#8fd46b' : '#86ce64';
-    poly(ctx, c.x, c.y - HH, c.x + HW, c.y, c.x, c.y + HH, c.x - HW, c.y);
+    // ---- top face: rounded, softly shaded cushion of grass ----
+    const even = (t.x + t.y) % 2 === 0;
+    const topGrad = ctx.createLinearGradient(c.x, c.y - HH, c.x, c.y + HH);
+    topGrad.addColorStop(0, even ? '#a3df7c' : '#9ad974');
+    topGrad.addColorStop(1, even ? '#80c85f' : '#78c159');
+    ctx.fillStyle = topGrad;
+    this.topPath(c);
     ctx.fill();
+    ctx.save();
+    this.topPath(c);
+    ctx.clip();
     {
       // top-face axes from the left corner: u -> back corner, v -> front corner
       const ox = c.x - HW;
@@ -379,28 +393,47 @@ export class Renderer {
         ctx.fill();
       }
     }
-    // bevel: light along the two back edges of the top
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(c.x - HW + 3, c.y);
-    ctx.lineTo(c.x, c.y - HH + 1.5);
-    ctx.lineTo(c.x + HW - 3, c.y);
+    // soft inner glow along the rim of the cushion (clipped to the top)
+    this.topPath(c);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.lineWidth = 5;
     ctx.stroke();
+    ctx.restore(); // top clip
+
+    // top/side crease
+    this.topPath(c);
+    ctx.strokeStyle = 'rgba(55, 35, 20, 0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore(); // silhouette clip
 
     // outline of the whole column
+    this.silhouettePath(c, d);
     ctx.strokeStyle = 'rgba(55, 35, 20, 0.5)';
     ctx.lineWidth = 2;
-    poly(ctx, c.x, c.y - HH, c.x + HW, c.y, c.x + HW, c.y + d, c.x, c.y + HH + d, c.x - HW, c.y + d, c.x - HW, c.y);
     ctx.stroke();
-    // top/side crease
-    ctx.strokeStyle = 'rgba(55, 35, 20, 0.3)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(c.x - HW, c.y);
-    ctx.lineTo(c.x, c.y + HH);
-    ctx.lineTo(c.x + HW, c.y);
-    ctx.stroke();
+  }
+
+  /** rounded top diamond of a column */
+  private topPath(c: { x: number; y: number }): void {
+    roundedPoly(this.ctx, [
+      [c.x, c.y - HH, ROUND],
+      [c.x + HW, c.y, ROUND * 0.7],
+      [c.x, c.y + HH, ROUND],
+      [c.x - HW, c.y, ROUND * 0.7],
+    ]);
+  }
+
+  /** outer outline of a column: rounded top corners, gently rounded base */
+  private silhouettePath(c: { x: number; y: number }, d: number): void {
+    roundedPoly(this.ctx, [
+      [c.x, c.y - HH, ROUND],
+      [c.x + HW, c.y, ROUND * 0.7],
+      [c.x + HW, c.y + d, 4],
+      [c.x, c.y + HH + d, 5],
+      [c.x - HW, c.y + d, 4],
+      [c.x - HW, c.y, ROUND * 0.7],
+    ]);
   }
 
   /**
@@ -438,7 +471,7 @@ export class Renderer {
     const { ctx } = this;
     const c = this.topCenter(t);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-    poly(ctx, c.x, c.y - HH, c.x + HW, c.y, c.x, c.y + HH, c.x - HW, c.y);
+    this.topPath(c);
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
@@ -606,7 +639,7 @@ function makeBlades(t: Tile): Blade[] {
       dx: (u - v) * HW,
       dy: (u + v - 1) * HH,
       h: 10 + r * 12,
-      w: 1.6 + rand(t.x, t.y + i, 500) * 1.5,
+      w: 0.6 + rand(t.x, t.y + i, 500) * 0.6, // fine, delicate blades
       // mostly mid greens, a few dark roots and sunlit tips
       color: r < 0.2 ? 0 : r < 0.6 ? 1 : r < 0.88 ? 2 : 3,
       seed: rand(i, t.x, t.y) * 100,
@@ -614,6 +647,22 @@ function makeBlades(t: Tile): Blade[] {
   }
   // back-to-front within the tile so nearer blades overlap farther ones
   return out.sort((a, b) => a.dy - b.dy);
+}
+
+/** closed polygon with a per-corner radius: [x, y, radius][] */
+function roundedPoly(ctx: CanvasRenderingContext2D, pts: [number, number, number][]): void {
+  const n = pts.length;
+  ctx.beginPath();
+  // start halfway along the last edge so every corner gets an arcTo
+  const [lx, ly] = pts[n - 1];
+  const [fx, fy] = pts[0];
+  ctx.moveTo((lx + fx) / 2, (ly + fy) / 2);
+  for (let i = 0; i < n; i++) {
+    const [x, y, r] = pts[i];
+    const [nx, ny] = pts[(i + 1) % n];
+    ctx.arcTo(x, y, nx, ny, r);
+  }
+  ctx.closePath();
 }
 
 function poly(ctx: CanvasRenderingContext2D, ...pts: number[]): void {
