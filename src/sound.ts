@@ -52,6 +52,11 @@ export const sfx = {
     const base = 300 * Math.pow(1.335, level - 1);
     tone(base, base * 0.55, 0.16, 'triangle', 0.2);
   },
+  /** little arpeggio: falling into night, rising into day */
+  chime(night: boolean) {
+    const notes = [523, 659, 784, 1047];
+    (night ? [...notes].reverse() : notes).forEach((n, i) => tone(n, n, 0.35, 'sine', 0.1, i * 0.09));
+  },
   deny() {
     tone(150, 120, 0.08, 'square', 0.05);
   },

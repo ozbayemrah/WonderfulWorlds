@@ -5,6 +5,7 @@
 
 import { GRID, MAX_LEVEL, Tile, World } from './world';
 import { getItem } from './items';
+import { Ambient } from './ambient';
 
 export const TILE_W = 100;
 export const TILE_H = 50;
@@ -66,12 +67,24 @@ export class Renderer {
   preview: Preview | null = null;
   private sparkles: Sparkle[] = [];
   private last = 0;
+  private ambient: Ambient;
+
+  /** day/night target; `nightness` eases toward it (0 = day, 1 = night) */
+  night = false;
+  private nightness = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
     private world: World,
   ) {
     this.ctx = canvas.getContext('2d')!;
+    this.ambient = new Ambient(world, (t) => this.topCenter(t));
+  }
+
+  /** jump straight to day/night without the fade (initial load) */
+  setNightInstant(on: boolean): void {
+    this.night = on;
+    this.nightness = on ? 1 : 0;
   }
 
   resize(): void {
@@ -144,9 +157,7 @@ export class Renderer {
   }
 
   /** springy height animation, frame-rate independent (f = frames at 60 fps) */
-  private animateHeights(now: number): void {
-    const f = Math.min(3, this.last ? (now - this.last) / 16.67 : 1);
-    this.last = now;
+  private animateHeights(f: number): void {
     for (const t of this.world.tiles) {
       const d = t.h - t.vh;
       if (Math.abs(d) < 0.001 && Math.abs(t.vel) < 0.001) {
@@ -161,7 +172,11 @@ export class Renderer {
   }
 
   draw(now: number): void {
-    this.animateHeights(now);
+    const f = Math.min(3, this.last ? (now - this.last) / 16.67 : 1);
+    this.last = now;
+    this.animateHeights(f);
+    this.nightness += ((this.night ? 1 : 0) - this.nightness) * (1 - Math.pow(1 - 0.05, f));
+    const n = this.nightness;
     const { ctx } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -182,7 +197,42 @@ export class Renderer {
       this.drawTileItem(t, now);
     }
 
+    this.ambient.update(now, f, n);
+    this.ambient.drawBees(ctx, now);
     this.drawSparkles(now);
+
+    if (n > 0.005) this.drawNight(now, n);
+  }
+
+  /** moonlight tint over everything drawn so far, then the night lights */
+  private drawNight(now: number, n: number): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // source-atop: only darkens pixels that exist, the CSS sky stays visible
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = `rgba(30, 34, 96, ${0.55 * n})`;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // glowing mushrooms
+    for (const t of this.world.tiles) {
+      if (t.item !== 'mushroom') continue;
+      const c = this.topCenter(t);
+      const pulse = 0.75 + 0.25 * Math.sin(now * 0.002 + t.x * 1.3 + t.y);
+      const r = 46;
+      const g = ctx.createRadialGradient(c.x, c.y - 22, 0, c.x, c.y - 22, r);
+      g.addColorStop(0, `rgba(255, 120, 150, ${0.42 * n * pulse})`);
+      g.addColorStop(1, 'rgba(255, 120, 150, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - 22, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    this.ambient.drawBugs(ctx, now, n);
+    ctx.restore();
   }
 
   private drawIslandShadow(): void {
@@ -326,7 +376,12 @@ export class Renderer {
 
   private drawItem(t: Tile, id: string, now: number, alpha: number, ghost: boolean): void {
     const item = getItem(id);
-    if (!item?.bitmap) return;
+    if (!item) return;
+    if (item.procedural) {
+      this.drawStairs(t, alpha);
+      return;
+    }
+    if (!item.bitmap) return;
     const { ctx } = this;
     const c = this.topCenter(t);
     const w = item.width;
@@ -353,6 +408,85 @@ export class Renderer {
     ctx.scale(pop, pop);
     ctx.drawImage(item.bitmap, -w / 2, -h * item.anchorY, w, h);
     ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  /** grid point (tile centres at integer x,y; z in levels) -> world units */
+  private P(gx: number, gy: number, gz: number): [number, number] {
+    return [(gx - gy) * HW, (gx + gy) * HH - gz * CUBE_D];
+  }
+
+  /** axis-aligned box in grid space; draws its three camera-facing faces */
+  private box(
+    x0: number,
+    x1: number,
+    y0: number,
+    y1: number,
+    z0: number,
+    z1: number,
+    [top, left, right]: [string, string, string],
+  ): void {
+    const { ctx } = this;
+    const faces: [string, [number, number][]][] = [
+      [left, [this.P(x0, y1, z1), this.P(x1, y1, z1), this.P(x1, y1, z0), this.P(x0, y1, z0)]],
+      [right, [this.P(x1, y0, z1), this.P(x1, y1, z1), this.P(x1, y1, z0), this.P(x1, y0, z0)]],
+      [top, [this.P(x0, y0, z1), this.P(x1, y0, z1), this.P(x1, y1, z1), this.P(x0, y1, z1)]],
+    ];
+    ctx.strokeStyle = 'rgba(59, 42, 30, 0.55)';
+    ctx.lineWidth = 1.3;
+    ctx.lineJoin = 'round';
+    for (const [color, pts] of faces) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * Wooden stairs that climb from this tile up to its higher neighbour
+   * (re-evaluated every frame, so they re-aim when terrain changes).
+   * No higher neighbour: a small wooden platform.
+   */
+  private drawStairs(t: Tile, alpha: number): void {
+    const { ctx } = this;
+    const WOOD: [string, string, string] = ['#f3d39f', '#d9a86b', '#b5844f'];
+    const base = t.vh;
+    const { dx, dy, target } = this.world.stairTarget(t);
+    ctx.globalAlpha = alpha;
+
+    if (!target) {
+      const s = 0.3;
+      this.box(t.x - s, t.x + s, t.y - s, t.y + s, base, base + 0.2, WOOD);
+      ctx.globalAlpha = 1;
+      return;
+    }
+
+    const rise = Math.max(0.05, target.vh - base);
+    const n = 4;
+    const inset = 0.14;
+    const steps: [number, number, number, number, number][] = [];
+    for (let i = 0; i < n; i++) {
+      // a0..a1: slice along the climb axis, -0.5 = far edge, +0.5 = edge touching the target
+      const a0 = -0.5 + i / n;
+      const a1 = -0.5 + (i + 1) / n;
+      const z1 = base + (rise * (i + 1)) / n;
+      let x0: number, x1: number, y0: number, y1: number;
+      if (dx !== 0) {
+        [x0, x1] = dx > 0 ? [t.x + a0, t.x + a1] : [t.x - a1, t.x - a0];
+        [y0, y1] = [t.y - 0.5 + inset, t.y + 0.5 - inset];
+      } else {
+        [y0, y1] = dy > 0 ? [t.y + a0, t.y + a1] : [t.y - a1, t.y - a0];
+        [x0, x1] = [t.x - 0.5 + inset, t.x + 0.5 - inset];
+      }
+      steps.push([x0, x1, y0, y1, z1]);
+    }
+    // painter's order inside the tile: back to front
+    steps.sort((a, b) => a[0] + a[1] + a[2] + a[3] - (b[0] + b[1] + b[2] + b[3]));
+    for (const [x0, x1, y0, y1, z1] of steps) this.box(x0, x1, y0, y1, base, z1, WOOD);
     ctx.globalAlpha = 1;
   }
 

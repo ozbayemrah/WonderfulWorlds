@@ -13,9 +13,15 @@ function fillDemo(world: World): void {
   for (const t of world.tiles) {
     const d = Math.min(...hills.map((p) => Math.hypot(t.x - p.x, t.y - p.y)));
     t.h = Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, Math.round(3.2 - d * 0.75)));
-    if (Math.random() < 0.55) t.item = ITEMS[Math.floor(Math.random() * ITEMS.length)].id;
+    if (Math.random() < 0.55) t.item = nature[Math.floor(Math.random() * nature.length)].id;
   }
+  // a couple of stairs wherever a tile sits next to a higher one
+  const spots = world.tiles.filter((t) => world.stairTarget(t).target).sort(() => Math.random() - 0.5);
+  for (const t of spots.slice(0, 2)) t.item = 'stairs';
 }
+
+const nature = ITEMS.filter((i) => i.group === 'nature');
+const land = ITEMS.filter((i) => i.group === 'land');
 
 function button(kind: 'item' | 'tool', id: string, url: string, name: string): HTMLButtonElement {
   const btn = document.createElement('button');
@@ -39,12 +45,29 @@ async function boot(): Promise<void> {
   world.settle();
 
   for (const tool of TOOLS) palette.appendChild(button('tool', tool.id, tool.url, tool.name));
+  for (const item of land) palette.appendChild(button('item', item.id, item.url, item.name)).classList.add('tool');
   const sep = document.createElement('div');
   sep.className = 'palette-sep';
   palette.appendChild(sep);
-  for (const item of ITEMS) palette.appendChild(button('item', item.id, item.url, item.name));
+  for (const item of nature) palette.appendChild(button('item', item.id, item.url, item.name));
 
   const renderer = new Renderer(canvas, world);
+
+  // day / night
+  const nightBtn = document.querySelector<HTMLButtonElement>('#btn-night')!;
+  const setNight = (on: boolean, instant = false) => {
+    if (instant) renderer.setNightInstant(on);
+    else renderer.night = on;
+    document.body.classList.toggle('night', on);
+    nightBtn.querySelector('span')!.textContent = on ? 'Day' : 'Night';
+    nightBtn.setAttribute('aria-pressed', String(on));
+  };
+  setNight(new URLSearchParams(location.search).has('night'), true);
+  nightBtn.addEventListener('click', () => {
+    const on = !renderer.night;
+    setNight(on);
+    sfx.chime(on);
+  });
   new ResizeObserver(() => renderer.resize()).observe(stage);
   renderer.resize();
 

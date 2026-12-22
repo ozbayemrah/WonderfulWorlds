@@ -49,6 +49,26 @@ export class World {
     return true;
   }
 
+  /**
+   * Where stairs on `t` should climb to: the higher neighbour with the
+   * smallest step up (ties prefer back neighbours, whose risers face the
+   * camera). target null = no higher neighbour.
+   */
+  stairTarget(t: Tile): { dx: number; dy: number; target: Tile | null } {
+    let best: { dx: number; dy: number; target: Tile | null } = { dx: 0, dy: 0, target: null };
+    for (const [dx, dy] of [
+      [-1, 0],
+      [0, -1],
+      [1, 0],
+      [0, 1],
+    ]) {
+      const n = this.get(t.x + dx, t.y + dy);
+      if (!n || n.h <= t.h) continue;
+      if (!best.target || n.h < best.target.h) best = { dx, dy, target: n };
+    }
+    return best;
+  }
+
   /** snap visuals to logical state (after loading) */
   settle(): void {
     for (const t of this.tiles) {

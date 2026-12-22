@@ -1,4 +1,4 @@
-// Placeable items. Authored as inline SVG (easy to edit / swap for real art),
+﻿// Placeable items. Authored as inline SVG (easy to edit / swap for real art),
 // but rasterized ONCE at load into a canvas bitmap. The renderer only ever
 // draws bitmaps, so the per-frame cost stays flat no matter how detailed
 // the SVG is.
@@ -13,6 +13,10 @@ export interface ItemDef {
   anchorY: number;
   /** gentle idle sway (plants) */
   sway: boolean;
+  /** palette group */
+  group: 'land' | 'nature';
+  /** drawn by the renderer in code (e.g. stairs); the SVG is only the palette icon */
+  procedural?: boolean;
   url: string;
   bitmap: HTMLCanvasElement | null;
   aspect: number;
@@ -22,11 +26,26 @@ const INK = '#3b2a1e';
 
 const RAW: Omit<ItemDef, 'url' | 'bitmap' | 'aspect'>[] = [
   {
+    id: 'stairs',
+    name: 'Stairs',
+    width: 70,
+    anchorY: 1,
+    sway: false,
+    group: 'land',
+    procedural: true,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <path d="M10 92 L10 70 L30 70 L30 50 L50 50 L50 30 L70 30 L70 10 L90 10 L90 92 Z" fill="#d9a86b" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>
+  <g fill="#f3d39f"><rect x="11.5" y="71.5" width="17" height="6"/><rect x="31.5" y="51.5" width="17" height="6"/><rect x="51.5" y="31.5" width="17" height="6"/><rect x="71.5" y="11.5" width="17" height="6"/></g>
+  <path d="M30 70 L30 92 M50 50 L50 92 M70 30 L70 92" stroke="${INK}" stroke-width="2" opacity=".35"/>
+</svg>`,
+  },
+  {
     id: 'tree',
     name: 'Tree',
     width: 82,
     anchorY: 0.95,
     sway: true,
+    group: 'nature',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 130">
   <path d="M44 82 L41 123 Q50 128 59 123 L56 82 Z" fill="#a8703f" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
   <path d="M50 8 C72 8 88 24 86 44 C96 52 94 74 78 80 C72 92 56 94 50 88 C42 94 26 92 22 80 C6 74 4 52 14 44 C12 24 28 8 50 8 Z" fill="#62c45c"/>
@@ -44,6 +63,7 @@ const RAW: Omit<ItemDef, 'url' | 'bitmap' | 'aspect'>[] = [
     width: 66,
     anchorY: 0.96,
     sway: true,
+    group: 'nature',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 150">
   <path d="M44 118 L43 144 Q50 148 57 144 L56 118 Z" fill="#9a6338" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
   <path d="M50 70 L88 118 Q90 124 82 124 L18 124 Q10 124 12 118 Z" fill="#2f9a66" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
@@ -59,6 +79,7 @@ const RAW: Omit<ItemDef, 'url' | 'bitmap' | 'aspect'>[] = [
     width: 52,
     anchorY: 0.94,
     sway: false,
+    group: 'nature',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <path d="M34 50 Q30 78 32 90 Q50 98 68 90 Q70 78 66 50 Z" fill="#fff1d6" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
   <circle cx="43" cy="70" r="3.2" fill="${INK}"/>
@@ -82,6 +103,7 @@ const RAW: Omit<ItemDef, 'url' | 'bitmap' | 'aspect'>[] = [
     width: 64,
     anchorY: 0.9,
     sway: true,
+    group: 'nature',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80">
   <g stroke="${INK}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
     <path d="M30 72 Q28 50 26 40" fill="none"/>
@@ -106,6 +128,7 @@ const RAW: Omit<ItemDef, 'url' | 'bitmap' | 'aspect'>[] = [
     width: 68,
     anchorY: 0.9,
     sway: false,
+    group: 'nature',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 76">
   <path d="M12 66 C2 62 2 44 14 40 C12 26 28 18 38 24 C44 10 64 10 68 24 C80 18 96 28 90 42 C100 48 98 64 88 66 Z" fill="#58b85a" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
   <path d="M10 56 C20 62 40 60 50 54 C60 60 80 62 92 54 C94 62 92 66 88 66 L12 66 C8 64 8 60 10 56 Z" fill="#3f9a45"/>
@@ -119,6 +142,7 @@ const RAW: Omit<ItemDef, 'url' | 'bitmap' | 'aspect'>[] = [
     width: 54,
     anchorY: 0.9,
     sway: false,
+    group: 'nature',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 70">
   <path d="M10 60 C4 46 14 28 30 22 C40 8 66 8 76 22 C92 28 98 48 90 60 Z" fill="#b9b3d6" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
   <path d="M12 52 C30 58 70 58 90 50 C92 54 92 58 90 60 L10 60 C9 57 10 54 12 52 Z" fill="#8f88b8"/>
