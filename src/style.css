@@ -25,8 +25,9 @@ body {
     radial-gradient(ellipse 60% 40% at 20% 15%, rgba(255, 255, 255, 0.7), transparent 70%),
     radial-gradient(ellipse 50% 35% at 85% 25%, rgba(255, 255, 255, 0.55), transparent 70%),
     linear-gradient(180deg, var(--sky-top), var(--sky-bottom));
-  /* kiosk: no scroll, no pinch, no long-press callouts */
-  touch-action: none;
+  /* no pinch / double-tap zoom; the island itself opts out of all panning
+     (#stage), the palette opts back in to scrolling along its own axis */
+  touch-action: pan-x pan-y;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -77,17 +78,6 @@ body.night .hint {
   color: #f1e8ff;
 }
 
-#btn-night {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-#btn-night svg {
-  width: 20px;
-  height: 20px;
-}
-
 #btn-night .ico-sun,
 body.night #btn-night .ico-moon {
   display: none;
@@ -110,6 +100,9 @@ body.night #btn-night .ico-sun {
 #app {
   position: relative;
   display: grid;
+  /* minmax(0, …): let columns shrink below content so the palette scrolls
+     instead of stretching the whole layout */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   height: 100dvh;
 }
@@ -151,6 +144,13 @@ body.night #btn-night .ico-sun {
 #stage {
   position: relative;
   min-height: 0;
+  min-width: 0;
+  touch-action: none;
+}
+
+.topbar,
+.hint {
+  touch-action: none;
 }
 
 #world {
@@ -160,6 +160,7 @@ body.night #btn-night .ico-sun {
 }
 
 .palette-wrap {
+  min-width: 0;
   padding: 0 16px 20px;
   text-align: center;
 }
@@ -173,8 +174,13 @@ body.night #btn-night .ico-sun {
 .palette {
   display: flex;
   gap: 12px;
-  justify-content: center;
+  /* centred when it fits, scrollable from the first item when it doesn't
+     (auto margins on the ends, see below; justify-content:center would clip) */
+  justify-content: flex-start;
   overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
   padding: 12px;
   margin: 0 auto;
   width: fit-content;
@@ -184,6 +190,22 @@ body.night #btn-night .ico-sun {
   border-radius: 28px;
   box-shadow: 0 10px 30px rgba(90, 60, 130, 0.18);
   backdrop-filter: blur(10px);
+}
+
+.palette::-webkit-scrollbar {
+  display: none;
+}
+
+.palette > :first-child {
+  margin-left: auto;
+}
+
+.palette > :last-child {
+  margin-right: auto;
+}
+
+body.dragging .palette {
+  overflow: hidden; /* never let the palette start scrolling mid-drag */
 }
 
 .palette-item {
@@ -203,7 +225,8 @@ body.night #btn-night .ico-sun {
   border: 2px solid #f3e9f7;
   border-radius: 20px;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-x;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 0.15s ease;
 }
 
@@ -246,6 +269,151 @@ body.dragging * {
   z-index: 10;
   filter: drop-shadow(0 10px 8px rgba(60, 40, 90, 0.25));
   transition: opacity 0.08s;
+}
+
+/* ---------- phones ---------- */
+
+#app {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+.pill svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    padding: 10px 12px 0;
+  }
+  .topbar h1 {
+    font-size: 22px;
+  }
+  .actions {
+    gap: 6px;
+  }
+  .pill {
+    font-size: 15px;
+    padding: 8px 13px;
+    gap: 6px;
+  }
+  .hint {
+    font-size: 12.5px;
+    margin-bottom: 6px;
+    padding: 0 8px;
+  }
+  .palette-wrap {
+    padding: 0 8px 10px;
+  }
+  .palette {
+    gap: 8px;
+    padding: 8px;
+    border-radius: 22px;
+  }
+  .palette-item {
+    width: 68px;
+    height: 80px;
+    border-radius: 16px;
+    font-size: 12px;
+    padding: 6px 4px 5px;
+  }
+  .palette-item img {
+    max-width: 46px;
+    max-height: 46px;
+  }
+}
+
+/* very narrow: header buttons go icon-only */
+@media (max-width: 400px) {
+  .pill span {
+    display: none;
+  }
+  .pill {
+    padding: 9px;
+  }
+}
+
+/* phone held sideways: too short for a bottom bar, palette becomes a column */
+@media (orientation: landscape) and (max-height: 520px) {
+  #app {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+  }
+  .topbar {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 8px 12px 0;
+  }
+  .topbar h1 {
+    font-size: 20px;
+  }
+  .pill {
+    font-size: 14px;
+    padding: 7px 12px;
+    gap: 6px;
+  }
+  .pill svg {
+    width: 18px;
+    height: 18px;
+  }
+  #stage {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .palette-wrap {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+    padding: 8px 8px 8px 0;
+  }
+  .hint {
+    display: none;
+  }
+  .palette {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    max-height: 100%;
+    margin: 0;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 20px;
+    touch-action: pan-y;
+  }
+  .palette > :first-child {
+    margin: auto 0 0;
+  }
+  .palette > :last-child {
+    margin: 0 0 auto;
+  }
+  .palette-item {
+    width: 64px;
+    height: 64px;
+    border-radius: 14px;
+    font-size: 11px;
+    padding: 4px;
+    touch-action: pan-y;
+  }
+  .palette-item img {
+    max-width: 38px;
+    max-height: 38px;
+  }
+  .palette-sep {
+    flex: 0 0 2px;
+    margin: 2px 8px;
+  }
 }
 
 /* poof: ghost swells and vanishes (uses `scale` so it doesn't fight the inline translate) */

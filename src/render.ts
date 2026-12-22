@@ -123,8 +123,10 @@ export class Renderer {
     const maxX = GRID * HW;
     const minY = -HH - maxH * CUBE_D - HEADROOM;
     const maxY = (GRID - 1) * TILE_H + HH + 30; // + island shadow
-    const sw = (box.width - PAD * 2) / (maxX - minX);
-    const sh = (box.height - PAD * 2) / (maxY - minY);
+    // tighter margin on phones so the island uses the screen
+    const pad = Math.min(PAD, Math.min(box.width, box.height) * 0.03);
+    const sw = (box.width - pad * 2) / (maxX - minX);
+    const sh = (box.height - pad * 2) / (maxY - minY);
     this.scale = Math.max(0.1, Math.min(sw, sh));
     this.ox = box.width / 2 - ((minX + maxX) / 2) * this.scale;
     this.oy = box.height / 2 - ((minY + maxY) / 2) * this.scale;
