@@ -11,6 +11,7 @@ import { getItem } from './items';
 import { getTool, ToolDef } from './tools';
 import { Renderer } from './render';
 import { sfx } from './sound';
+import { poof } from './effects';
 
 interface ItemDrag {
   kind: 'item';
@@ -109,14 +110,21 @@ export function setupInput(opts: {
     if (!drag || e.pointerId !== drag.pointerId) return;
     const d = drag;
     drag = null;
-    d.ghost.remove();
+    const tileUnder = cancelled ? null : renderer.pick(e.clientX, e.clientY);
+    // item dropped in the air (removed from the island, or never placed): poof!
+    if (d.kind === 'item' && !cancelled && !tileUnder) {
+      poof(d.ghost);
+      sfx.poof();
+    } else {
+      d.ghost.remove();
+    }
     document.body.classList.remove('dragging');
     renderer.preview = null;
     renderer.hover = null;
 
     if (d.kind === 'item') {
       const { itemId, from } = d;
-      const tile = cancelled ? null : renderer.pick(e.clientX, e.clientY);
+      const tile = tileUnder;
       const now = performance.now();
       if (tile) {
         if (from && from !== tile) {
@@ -128,9 +136,6 @@ export function setupInput(opts: {
         tile.placedAt = now;
         renderer.sparkle(tile, now);
         sfx.place();
-      } else if (from && !cancelled) {
-        renderer.sparkle(from, now, 6);
-        sfx.remove();
       } else if (from && cancelled) {
         from.item = itemId; // interrupted: put it back
       }

@@ -43,6 +43,11 @@ export const sfx = {
   remove() {
     tone(520, 170, 0.2, 'sine', 0.2);
   },
+  /** bubbly pop for items dropped in the air */
+  poof() {
+    tone(620, 1500, 0.07, 'triangle', 0.16);
+    tone(420, 130, 0.2, 'sine', 0.16, 0.04);
+  },
   /** pitch climbs with the new level, so a hill "sings" upward */
   raise(level: number) {
     const base = 220 * Math.pow(1.335, level - 1);
