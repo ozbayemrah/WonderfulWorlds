@@ -22,11 +22,13 @@ Vite 6 + TypeScript, plain Canvas 2D, no framework and no game engine. Run `npm 
 - `items.ts`: items are inline SVG strings, **rasterized once at load** into 320px canvases. The renderer only draws bitmaps, so detailed SVGs don't cost anything per frame. To add an item, add an entry to `RAW` (`width` in world units, `anchorY` = the feet position as a fraction of the height).
 - `input.ts`: Pointer Events drag and drop (palette → tile places/replaces, tile → tile moves/swaps, tile → off-island removes).
   - On touch, the aim point is lifted `TOUCH_LIFT` px above the fingertip so the finger doesn't hide the target tile.
-  - **Palette drag vs. scroll:** a mouse press drags straight away. A touch waits for intent: moving *along* the palette scrolls it (native, via `touch-action: pan-x`/`pan-y`), while moving *across* it, or holding for `HOLD_MS`, picks the item up. The axis is read from the palette's computed `flex-direction`, so it also works in the landscape column layout.
+- `sound.ts`: synthesized WebAudio blips. There are no audio files yet.
+- `storage.ts`: localStorage persistence (convenience only).
+
+Input details:
+- **Palette drag vs. scroll:** a mouse press drags straight away. A touch waits for intent: moving *along* the palette scrolls it (native, via `touch-action: pan-x`/`pan-y`), while moving *across* it, or holding for `HOLD_MS`, picks the item up. The axis is read from the palette's computed `flex-direction`, so it also works in the landscape column layout.
 
 ## Responsive / phones
 - `#app` grid columns use `minmax(0, …)`. Without that, the palette's content width stretches the layout instead of scrolling. The palette centres via auto margins on its first/last child, because `justify-content:center` clips overflowing content.
 - `touch-action` is set per area: body `pan-x pan-y` (no zoom), `#stage` `none`, palette `pan-x` (or `pan-y` in landscape).
 - At ≤640px the header and palette go compact, at ≤400px the header buttons are icon-only, and in landscape with height ≤520px the palette becomes a right-hand column. Safe-area insets via `viewport-fit=cover`.
-- `sound.ts`: synthesized WebAudio blips. There are no audio files yet.
-- `storage.ts`: localStorage persistence (convenience only).
