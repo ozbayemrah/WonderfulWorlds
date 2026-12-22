@@ -100,6 +100,15 @@ export const sfx = {
     const notes = [523, 659, 784, 1047];
     (night ? [...notes].reverse() : notes).forEach((n, i) => tone(n, n, 0.35, 'sine', 0.1, i * 0.09));
   },
+  /** sparkly rising arpeggio */
+  save() {
+    [659, 784, 988, 1319].forEach((n, i) => tone(n, n * 1.01, 0.22, 'triangle', 0.12, i * 0.07));
+  },
+  /** soft "whoomp" as a world rises */
+  open() {
+    tone(180, 420, 0.35, 'sine', 0.2);
+    tone(700, 1100, 0.2, 'triangle', 0.06, 0.2);
+  },
   deny() {
     tone(150, 120, 0.08, 'square', 0.05);
   },

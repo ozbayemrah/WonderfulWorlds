@@ -13,8 +13,23 @@
   <body>
     <div id="app">
       <header class="topbar">
-        <h1>Wonderful<span>Worlds</span></h1>
+        <div class="brand">
+          <h1>Wonderful<span>Worlds</span></h1>
+          <button id="world-name" class="world-name" type="button" aria-label="Name your world">
+            <span class="wn-text">Untitled world</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4ZM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
         <div class="actions">
+          <button id="btn-worlds" class="pill" type="button" aria-label="My worlds">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></g></svg>
+            <span>Worlds</span>
+          </button>
+          <button id="btn-save" class="pill pill-primary" type="button" aria-label="Save">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" fill="currentColor"/></svg>
+            <span>Save</span>
+            <i class="dirty-dot" aria-hidden="true"></i>
+          </button>
           <button id="btn-night" class="pill" type="button" aria-pressed="false" aria-label="Day or night">
             <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="currentColor"/></svg>
             <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></g></svg>
@@ -36,6 +51,39 @@
         <div id="palette" class="palette"></div>
       </footer>
     </div>
+
+    <dialog id="dlg-save" class="sheet" aria-labelledby="save-title">
+      <form id="form-save" method="dialog">
+        <div class="sheet-art" aria-hidden="true">
+          <svg viewBox="0 0 120 70"><path d="M60 8 L100 28 L60 48 L20 28Z" fill="#9ad974"/><path d="M20 28 L60 48 L60 64 L20 44Z" fill="#c98e5b"/><path d="M60 48 L100 28 L100 44 L60 64Z" fill="#a8703f"/><path d="M60 8 L100 28 L100 44 L60 64 L20 44 L20 28Z" fill="none" stroke="#3b2a1e" stroke-width="2.5" stroke-linejoin="round"/><circle cx="60" cy="18" r="9" fill="#62c45c" stroke="#3b2a1e" stroke-width="2.5"/><path d="M60 27v7" stroke="#3b2a1e" stroke-width="3" stroke-linecap="round"/></svg>
+        </div>
+        <h2 id="save-title">Name your world</h2>
+        <div class="name-row">
+          <input id="name-input" type="text" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="done" spellcheck="false" aria-label="World name" />
+          <button id="btn-dice" class="icon-btn" type="button" aria-label="Suggest another name" title="Suggest another name">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5" fill="none" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><circle cx="8.5" cy="8.5" r="1.7"/><circle cx="15.5" cy="15.5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="15.5" cy="8.5" r="1.7"/><circle cx="8.5" cy="15.5" r="1.7"/></g></svg>
+          </button>
+        </div>
+        <p id="save-note" class="sheet-note"></p>
+        <div class="sheet-actions">
+          <button id="btn-save-cancel" class="pill" type="button">Cancel</button>
+          <button class="pill pill-primary" type="submit" value="save">Save world</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-gallery" class="sheet sheet-wide" aria-labelledby="gallery-title">
+      <div class="sheet-head">
+        <h2 id="gallery-title">My worlds</h2>
+        <button id="btn-gallery-close" class="icon-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p class="sheet-note">Saved on this device</p>
+      <div id="gallery" class="gallery"></div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

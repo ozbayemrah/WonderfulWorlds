@@ -23,7 +23,17 @@ Vite 6 + TypeScript, plain Canvas 2D, no framework and no game engine. Run `npm 
 - `input.ts`: Pointer Events drag and drop (palette → tile places/replaces, tile → tile moves/swaps, tile → off-island removes).
   - On touch, the aim point is lifted `TOUCH_LIFT` px above the fingertip so the finger doesn't hide the target tile.
 - `sound.ts`: synthesized WebAudio blips. There are no audio files yet.
-- `storage.ts`: localStorage persistence (convenience only).
+- `storage.ts`: localStorage persistence of the working draft (survives reloads).
+- `worlds.ts`: saved worlds.
+  - `encodeWorld`/`applyWorld` pack a world into 50 chars: a format digit, then one base64url char per tile, `(h-1)*16 + itemCode`. **`ITEM_CODES` is append-only.** Reordering it changes what every old save means. The code is short enough for a URL or QR code later.
+  - Gallery records `{id,name,data,thumb(JPEG dataURL ~8KB),night,created,updated}` are stored in localStorage `wonderfulworlds:gallery:v1`, capped at 60. The current id+name is stored in `wonderfulworlds:current:v1`.
+  - Everything storage-related is in this file, so a server backend (cross-device, QR) only replaces these functions.
+- `saves-ui.ts`: the name chip under the logo, the Save sheet (pre-filled cute name + 🎲 for another), the Worlds gallery sheet (`<dialog>`), and the toast.
+  - The dirty dot compares `encodeWorld(world)` with the last saved code.
+  - "New world", opening a world over unsaved changes, and delete all need two taps (kiosk-safe).
+  - Opening a world plays a rise + wave pop-in animation via `vh` and `placedAt`.
+  - Names are user input and are always set via `textContent`.
+  - `?demo` never attaches to a saved world.
 
 Input details:
 - **Palette drag vs. scroll:** a mouse press drags straight away. A touch waits for intent: moving *along* the palette scrolls it (native, via `touch-action: pan-x`/`pan-y`), while moving *across* it, or holding for `HOLD_MS`, picks the item up. The axis is read from the palette's computed `flex-direction`, so it also works in the landscape column layout.

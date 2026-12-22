@@ -7,6 +7,7 @@ import { setupInput } from './input';
 import { loadWorld, saveWorld } from './storage';
 import { sfx, startWind, setWind } from './sound';
 import { gust } from './wind';
+import { setupSaves } from './saves-ui';
 
 /** ?demo: a couple of random hills and ~55% of tiles planted */
 function fillDemo(world: World): void {
@@ -41,7 +42,8 @@ async function boot(): Promise<void> {
   await loadItems();
 
   const world = new World();
-  if (new URLSearchParams(location.search).has('demo')) fillDemo(world);
+  const demo = new URLSearchParams(location.search).has('demo');
+  if (demo) fillDemo(world);
   else loadWorld(world);
   world.settle();
 
@@ -61,6 +63,7 @@ async function boot(): Promise<void> {
     else renderer.night = on;
     document.body.classList.toggle('night', on);
     nightBtn.querySelector('span')!.textContent = on ? 'Day' : 'Night';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#141a45' : '#bfe6ff');
     nightBtn.setAttribute('aria-pressed', String(on));
   };
   setNight(new URLSearchParams(location.search).has('night'), true);
@@ -72,7 +75,26 @@ async function boot(): Promise<void> {
   new ResizeObserver(() => renderer.resize()).observe(stage);
   renderer.resize();
 
-  setupInput({ canvas, palette, world, renderer, onChange: () => saveWorld(world) });
+  const saves = setupSaves({
+    world,
+    renderer,
+    canvas,
+    isNight: () => renderer.night,
+    setNight: (on) => setNight(on),
+    persist: () => saveWorld(world),
+    detached: demo,
+  });
+
+  setupInput({
+    canvas,
+    palette,
+    world,
+    renderer,
+    onChange: () => {
+      saveWorld(world);
+      saves.changed();
+    },
+  });
 
   document.querySelector('#btn-clear')!.addEventListener('click', () => {
     const now = performance.now();
@@ -82,6 +104,7 @@ async function boot(): Promise<void> {
     }
     world.clear();
     saveWorld(world);
+    saves.changed();
     sfx.remove();
   });
 
